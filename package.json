@@ -1,0 +1,29 @@
+{
+  "name": "myjs-collaborative-pim",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "bootstrap": "^5.3.2",
+    "bootstrap-icons": "^1.11.2",
+    "marked": "^11.1.1",
+    "mqtt": "^5.3.4",
+    "preact": "^10.19.3",
+    "qrcode": "^1.5.3",
+    "yjs": "^13.6.10",
+    "zustand": "^4.4.7"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.8.1",
+    "@types/node": "^20.10.6",
+    "@types/qrcode": "^1.5.5",
+    "typescript": "^5.3.3",
+    "vite": "^5.0.8"
+  },
+  "packageManager": "yarn@4.11.0"
+}
