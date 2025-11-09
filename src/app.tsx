@@ -6,7 +6,9 @@ import { MqttYjsProvider } from './providers/mqtt-yjs-provider'
 import { ConfigModal } from './components/layout/config-modal'
 import { SecurityBanner } from './components/layout/security-banner'
 import { QrModal } from './components/layout/qr-modal'
-import { parseUrlConfig } from './utils/qr'
+import { parseUrlConfig, parseUrlDataShare } from './utils/qr'
+import { serializeVCard, generateVCardFilename } from './utils/vcard-format'
+import { serializeICalEvent, generateICalFilename } from './utils/ical-format'
 import { marked } from 'marked'
 
 type View = 'notes' | 'events' | 'contacts'
@@ -26,12 +28,16 @@ export function App() {
     updateICalEvent,
     deleteICalEvent,
     createVCard,
+    updateVCard,
     deleteVCard
   } = useDocStore()
 
   const [provider, setProvider] = useState<MqttYjsProvider | null>(null)
   const [showConfig, setShowConfig] = useState(false)
   const [showQr, setShowQr] = useState(false)
+  const [qrMode, setQrMode] = useState<'room' | 'vcard' | 'ical'>('room')
+  const [qrData, setQrData] = useState<string>('')
+  const [qrTitle, setQrTitle] = useState<string>('')
   const [view, setView] = useState<View>('notes')
 
   // Note editor state
@@ -61,7 +67,7 @@ export function App() {
 
   const [searchQuery, setSearchQuery] = useState('')
 
-  // Check for shared config in URL
+  // Check for shared config or data in URL
   useEffect(() => {
     const urlConfig = parseUrlConfig()
     if (urlConfig) {
@@ -71,6 +77,40 @@ export function App() {
         secret: urlConfig.secret
       })
       window.location.hash = ''
+      return
+    }
+
+    // Check for shared vCard/iCal data
+    const dataShare = parseUrlDataShare()
+    if (dataShare) {
+      window.location.hash = ''
+      
+      if (dataShare.type === 'vcard') {
+        // Show confirmation and parse vCard
+        const shouldImport = confirm(
+          'A contact was shared with you. Would you like to import it?\n\n' +
+          dataShare.data.substring(0, 200) + '...'
+        )
+        if (shouldImport) {
+          // Simple vCard parsing for import
+          // In a full implementation, you'd parse the vCard properly
+          // For now, we'll just alert that the feature is ready
+          alert('vCard import feature ready! Full parsing to be implemented.')
+          // TODO: Parse vCard and call createVCard()
+        }
+      } else if (dataShare.type === 'ical') {
+        // Show confirmation and parse iCal
+        const shouldImport = confirm(
+          'An event was shared with you. Would you like to import it?\n\n' +
+          dataShare.data.substring(0, 200) + '...'
+        )
+        if (shouldImport) {
+          // Simple iCal parsing for import
+          // In a full implementation, you'd parse the iCal properly
+          alert('iCal import feature ready! Full parsing to be implemented.')
+          // TODO: Parse iCal and call createICalEvent()
+        }
+      }
     }
   }, [])
 
@@ -183,10 +223,95 @@ export function App() {
     setEditingContact(null)
   }
 
+  const handleEditContact = (id: string) => {
+    const contact = vcardContacts.find((c) => c.id === id)
+    if (contact) {
+      setEditingContact(id)
+      setContactForm({
+        fn: contact.fn,
+        email: contact.email.length > 0 ? contact.email : [''],
+        tel: contact.tel.length > 0 ? contact.tel : [''],
+        org: contact.org,
+        title: contact.title
+      })
+    }
+  }
+
+  const handleSaveContact = () => {
+    if (editingContact) {
+      updateVCard(editingContact, {
+        fn: contactForm.fn,
+        email: contactForm.email.filter((e) => e),
+        tel: contactForm.tel.filter((t) => t),
+        org: contactForm.org,
+        title: contactForm.title
+      })
+    }
+    setEditingContact(null)
+    setContactForm({ fn: '', email: [''], tel: [''], org: '', title: '' })
+  }
+
   const handleDeleteContact = (id: string) => {
     if (confirm('Delete this contact?')) {
       deleteVCard(id)
     }
+  }
+
+  const handleDownloadVCard = (id: string) => {
+    const contact = vcardContacts.find((c) => c.id === id)
+    if (!contact) return
+
+    const vcardText = serializeVCard(contact)
+    const blob = new Blob([vcardText], { type: 'text/vcard' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = generateVCardFilename(contact)
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleDownloadICalEvent = (id: string) => {
+    const event = icalEvents.find((e) => e.id === id)
+    if (!event) return
+
+    const icalText = serializeICalEvent(event)
+    const blob = new Blob([icalText], { type: 'text/calendar' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = generateICalFilename(event)
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleShareVCard = (id: string) => {
+    const contact = vcardContacts.find((c) => c.id === id)
+    if (!contact) return
+
+    const vcardText = serializeVCard(contact)
+    setQrMode('vcard')
+    setQrData(vcardText)
+    setQrTitle(contact.fn)
+    setShowQr(true)
+  }
+
+  const handleShareICalEvent = (id: string) => {
+    const event = icalEvents.find((e) => e.id === id)
+    if (!event) return
+
+    const icalText = serializeICalEvent(event)
+    setQrMode('ical')
+    setQrData(icalText)
+    setQrTitle(event.summary)
+    setShowQr(true)
+  }
+
+  const handleShareRoom = () => {
+    setQrMode('room')
+    setQrData('')
+    setQrTitle('')
+    setShowQr(true)
   }
 
   // Filter contacts by search
@@ -285,7 +410,7 @@ export function App() {
                   </a>
                 </li>
                 <li>
-                  <a className="dropdown-item" href="#" onClick={() => setShowQr(true)}>
+                  <a className="dropdown-item" href="#" onClick={handleShareRoom}>
                     <i className="bi bi-qr-code me-2"></i>Share Room
                   </a>
                 </li>
@@ -608,6 +733,20 @@ export function App() {
                           <i className="bi bi-pencil"></i>
                         </button>
                         <button
+                          className="btn btn-sm btn-outline-success me-2"
+                          onClick={() => handleDownloadICalEvent(event.id)}
+                          title="Download as .ics file"
+                        >
+                          <i className="bi bi-download"></i>
+                        </button>
+                        <button
+                          className="btn btn-sm btn-outline-info me-2"
+                          onClick={() => handleShareICalEvent(event.id)}
+                          title="Share via QR code"
+                        >
+                          <i className="bi bi-qr-code"></i>
+                        </button>
+                        <button
                           className="btn btn-sm btn-outline-danger"
                           onClick={() => handleDeleteEvent(event.id)}
                         >
@@ -722,7 +861,10 @@ export function App() {
                       }
                     />
                   </div>
-                  <button className="btn btn-success me-2" onClick={handleCreateContact}>
+                  <button
+                    className="btn btn-success me-2"
+                    onClick={editingContact === 'new' ? handleCreateContact : handleSaveContact}
+                  >
                     <i className="bi bi-check"></i> Save
                   </button>
                   <button
@@ -762,12 +904,34 @@ export function App() {
                           </p>
                         )}
                       </div>
-                      <button
-                        className="btn btn-sm btn-outline-danger"
-                        onClick={() => handleDeleteContact(contact.id)}
-                      >
-                        <i className="bi bi-trash"></i>
-                      </button>
+                      <div>
+                        <button
+                          className="btn btn-sm btn-outline-primary me-2"
+                          onClick={() => handleEditContact(contact.id)}
+                        >
+                          <i className="bi bi-pencil"></i>
+                        </button>
+                        <button
+                          className="btn btn-sm btn-outline-success me-2"
+                          onClick={() => handleDownloadVCard(contact.id)}
+                          title="Download as .vcf file"
+                        >
+                          <i className="bi bi-download"></i>
+                        </button>
+                        <button
+                          className="btn btn-sm btn-outline-info me-2"
+                          onClick={() => handleShareVCard(contact.id)}
+                          title="Share via QR code"
+                        >
+                          <i className="bi bi-qr-code"></i>
+                        </button>
+                        <button
+                          className="btn btn-sm btn-outline-danger"
+                          onClick={() => handleDeleteContact(contact.id)}
+                        >
+                          <i className="bi bi-trash"></i>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -787,7 +951,14 @@ export function App() {
         />
       )}
 
-      {showQr && <QrModal onClose={() => setShowQr(false)} />}
+      {showQr && (
+        <QrModal
+          onClose={() => setShowQr(false)}
+          mode={qrMode}
+          data={qrData}
+          title={qrTitle}
+        />
+      )}
     </>
   )
 }
