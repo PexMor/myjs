@@ -8,6 +8,6 @@ export default defineConfig({
     outDir: 'docs/app',
     emptyOutDir: true
   },
-  base: '/myjs/'
+  base: './'
 })
 
